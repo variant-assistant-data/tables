@@ -1,0 +1,56 @@
+# gnomAD frekans tablosunu üretir ve GitHub Pages'te yayınlar.
+# Elle başlatılır: Actions > gnomAD tablosu > Run workflow. Her kromozom ayrı bir makinede, aynı anda işlenir.
+name: gnomAD tablosu
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  uret:
+    name: ${{ matrix.parca }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false # biri başarısız olursa diğerleri sürsün; sonra yalnızca o yeniden çalıştırılır
+      matrix:
+        parca: [chr1, chr2, chr3, chr4, chr5, chr6, chr7, chr8, chr9, chr10, chr11, chr12, chr13, chr14, chr15, chr16,
+                chr17, chr18, chr19, chr20, chr21, chr22, chrX, chrY, kapsama]
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -q && sudo apt-get install -yq bcftools
+      - run: bash gnomad_tablo_uret.sh cikti 1 "${{ matrix.parca }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gnomad-${{ matrix.parca }}
+          path: cikti/*.gz
+          if-no-files-found: error
+          overwrite: true
+
+  yayinla:
+    needs: uret # 25 parçanın hepsi bitmeden yayın yapılmaz
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.yayin.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: gnomad-*
+          path: tablo
+          merge-multiple: true
+      - name: Sürüm bilgisi
+        run: |
+          echo '{"kaynak":"gnomAD v4.1 exomes","genom":"GRCh38","faf_esik":1e-5,"an_esik":730947,"uretim":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'"}' > tablo/surum.json
+      - run: bash yayina_hazirla.sh tablo site
+      - run: cp README.md site/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: yayin
+        uses: actions/deploy-pages@v5
