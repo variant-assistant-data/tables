@@ -1,11 +1,16 @@
 # gnomAD frekans tablosunu üretir ve GitHub Pages'te yayınlar.
 # Elle başlatılır: Actions > gnomAD tablosu > Run workflow. Her kromozom ayrı bir makinede, aynı anda işlenir.
+# Yayında missense tablosu silinmesin diye o tablo önce canlı siteden alınır ve ikisi birlikte yayınlanır.
 name: gnomAD tablosu
 
 on: workflow_dispatch
 
 permissions:
   contents: read
+
+concurrency:
+  group: pages # iki tablo aynı anda yayınlanırsa biri öbürünü silebilir
+  cancel-in-progress: false
 
 jobs:
   uret:
@@ -47,7 +52,8 @@ jobs:
       - name: Sürüm bilgisi
         run: |
           echo '{"kaynak":"gnomAD v4.1 exomes","genom":"GRCh38","faf_esik":1e-5,"an_esik":730947,"uretim":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'"}' > tablo/surum.json
-      - run: bash yayina_hazirla.sh tablo site
+      - run: bash canli_tabloyu_al.sh missense site # öbür tablo yayında silinmesin
+      - run: bash yayina_hazirla.sh gnomad tablo site
       - run: cp README.md site/
       - uses: actions/upload-pages-artifact@v5
         with:
