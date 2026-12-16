@@ -1,0 +1,53 @@
+# Patojenite tablolarını (AlphaMissense + REVEL missense tablosu ve NMD bölgeleri) üretir ve GitHub Pages'te yayınlar.
+# Elle başlatılır: Actions > Missense tablosu > Run workflow. Yaklaşık 30 dakika sürer.
+# Yayında gnomAD tablosu silinmesin diye o tablo önce canlı siteden alınır ve ikisi birlikte yayınlanır.
+name: Missense tablosu
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages # iki tablo aynı anda yayınlanırsa biri öbürünü silebilir
+  cancel-in-progress: false
+
+jobs:
+  uret-ve-yayinla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.yayin.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Missense tablosu
+        run: bash missense_tablo_uret.sh tablo
+
+      - name: Bilinen varyantlarla kontrol
+        run: bash missense_kontrol.sh tablo
+
+      - name: NMD bölgeleri (GENCODE v49)
+        run: |
+          curl -sSfL --retry 3 -o gencode.gtf.gz \
+            https://storage.googleapis.com/gcp-public-data--gnomad/resources/grch38/gencode/gencode.v49.annotation.gtf.gz
+          gzip -t gencode.gtf.gz
+          python3 nmd_bolge_uret.py gencode.gtf.gz tablo/nmd_kacis.bed.gz
+
+      - name: Sürüm bilgisi
+        run: |
+          echo '{"kaynak":"AlphaMissense hg38 (CC BY 4.0) + REVEL v1.3 (non-commercial use) + GENCODE v49 MANE Select","genom":"GRCh38","olcek":1000,"blok_boyu":100000,"uretim":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'"}' > tablo/surum.json
+
+      - run: bash canli_tabloyu_al.sh gnomad site
+      - run: bash yayina_hazirla.sh missense tablo site
+      - run: cp README.md site/
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: yayin
+        uses: actions/deploy-pages@v5
